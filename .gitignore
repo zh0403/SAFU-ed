@@ -1,0 +1,21 @@
+# Configs
+.env
+.env.*
+*.pem
+.key
+.aws/
+appsettings*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Serverless & Frontend
+.aws-sam/
+samconfig.toml
+node_modules/
+dist/
+/DS_Store
