@@ -1,0 +1,607 @@
+openapi: 3.0.3
+info:
+  title: SAFU-ed (Food Hero Network) Shared API
+  version: 1.0.0
+  description: Shared contract implemented identically by both Monolith and Serverless stacks.
+
+servers:
+  - url: http://localhost:8000
+    description: Local Monolith dev
+  - url: https://{alb-or-apigw-host}
+    description: Deployed AWS stack (ALB for Monolith, API Gateway for Serverless)
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT  # Normalized claims: sub, email, name, cognito:groups, custom:orgId, custom:orgName
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [CanteenStaff, CharityNGO, Volunteer, SchoolAdmin]
+
+    SurplusStatus:
+      type: string
+      enum: [AVAILABLE, CLAIMED, ASSIGNED, PICKED_UP, DELIVERED, EXPIRED, CANCELLED]
+
+    SurplusItem:
+      type: object
+      required:
+        - surplusId
+        - schoolId
+        - schoolName
+        - createdBy
+        - title
+        - foodType
+        - portions
+        - tags
+        - aiLabels
+        - pickupPoint
+        - status
+        - pickupDeadline
+        - createdAt
+        - updatedAt
+      properties:
+        surplusId: { type: string }
+        schoolId: { type: string }
+        schoolName: { type: string }
+        createdBy: { type: string }
+        title: { type: string }
+        foodType: { type: string }
+        portions: { type: integer, minimum: 1 }
+        tags:
+          type: array
+          items: { type: string }
+        aiLabels:
+          type: array
+          items: { type: string }
+        pickupPoint: { type: string }
+        status: { $ref: '#/components/schemas/SurplusStatus' }
+        pickupDeadline: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        photoKey: { type: string, nullable: true }
+        photoUrl: { type: string, nullable: true }
+        claimedByOrgId: { type: string, nullable: true }
+        claimedByUserId: { type: string, nullable: true }
+        claimedAt: { type: string, format: date-time, nullable: true }
+        pickupQrToken: { type: string, nullable: true }
+        volunteerId: { type: string, nullable: true }
+        assignedAt: { type: string, format: date-time, nullable: true }
+        pickedUpAt: { type: string, format: date-time, nullable: true }
+        deliveredAt: { type: string, format: date-time, nullable: true }
+
+    CreateSurplusRequest:
+      type: object
+      required: [title, foodType, portions, pickupPoint, pickupDeadline]
+      properties:
+        title: { type: string }
+        foodType: { type: string }
+        portions: { type: integer, minimum: 1 }
+        tags:
+          type: array
+          items: { type: string }
+        pickupPoint: { type: string }
+        pickupDeadline: { type: string, format: date-time }
+        photoKey: { type: string, nullable: true }
+
+    UpdateSurplusRequest:
+      type: object
+      properties:
+        portions: { type: integer, minimum: 1 }
+        pickupPoint: { type: string }
+        pickupDeadline: { type: string, format: date-time }
+        status: { type: string, enum: [CANCELLED] }
+
+    ClaimSurplusRequest:
+      type: object
+      properties:
+        requestDelivery: { type: boolean, default: true }
+
+    UpdateDeliveryStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [PICKED_UP, DELIVERED] }
+        qrToken: { type: string, nullable: true }
+
+    AlertPreferencesRequest:
+      type: object
+      required: [email, tags, enabled]
+      properties:
+        email: { type: string, format: email }
+        tags:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+
+    AlertPreferencesResponse:
+      type: object
+      required: [subscribed, email, tags]
+      properties:
+        subscribed: { type: boolean }
+        email: { type: string, format: email }
+        tags:
+          type: array
+          items: { type: string }
+
+    PhotoUploadUrlRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/jpeg, image/png] }
+
+    PhotoUploadUrlResponse:
+      type: object
+      required: [uploadUrl, photoKey]
+      properties:
+        uploadUrl: { type: string, format: uri }
+        photoKey: { type: string }
+
+    AuthRegisterRequest:
+      type: object
+      required: [email, password, name, role, orgName]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        orgName: { type: string }
+
+    AuthLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+
+    UserProfile:
+      type: object
+      required: [userId, email, name, role, orgId, orgName]
+      properties:
+        userId: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        orgId: { type: string }
+        orgName: { type: string }
+
+    AuthLoginResponse:
+      type: object
+      required: [token, expiresIn, user]
+      properties:
+        token: { type: string }
+        expiresIn: { type: integer }
+        user: { $ref: '#/components/schemas/UserProfile' }
+
+    SurplusListResponse:
+      type: object
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SurplusItem' }
+        count: { type: integer }
+
+    AnalyticsSummary:
+      type: object
+      required: [mealsSaved, estimatedKgSaved, expiredCount, forecastNextDayPortions, bySchool]
+      properties:
+        mealsSaved: { type: integer }
+        estimatedKgSaved: { type: number }
+        expiredCount: { type: integer }
+        forecastNextDayPortions: { type: integer }
+        bySchool:
+          type: array
+          items:
+            type: object
+            required: [schoolId, schoolName, mealsSaved]
+            properties:
+              schoolId: { type: string }
+              schoolName: { type: string }
+              mealsSaved: { type: integer }
+
+    Organisation:
+      type: object
+      required: [orgId, orgName, approved]
+      properties:
+        orgId: { type: string }
+        orgName: { type: string }
+        approved: { type: boolean }
+
+    ApproveOrganisationRequest:
+      type: object
+      required: [approved]
+      properties:
+        approved: { type: boolean }
+
+    HealthResponse:
+      type: object
+      required: [status, stack, timestamp]
+      properties:
+        status: { type: string, enum: [ok] }
+        stack: { type: string, enum: [monolith, serverless] }
+        timestamp: { type: string, format: date-time }
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, timestamp]
+          properties:
+            code:
+              type: string
+              enum: [ALREADY_CLAIMED, SURPLUS_EXPIRED, ALREADY_ASSIGNED, INVALID_STATE_TRANSITION, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, VALIDATION_ERROR]
+            message: { type: string }
+            surplusId: { type: string, nullable: true }
+            currentStatus: { $ref: '#/components/schemas/SurplusStatus' }
+            timestamp: { type: string, format: date-time }
+
+  responses:
+    Unauthorized401:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden403:
+      description: Authenticated user lacks the required role for this action
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict409:
+      description: Atomic state conflict (double-claim, expired batch, or invalid transition)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check for ALB and stack parity (Public)
+      responses:
+        '200':
+          description: Service healthy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthResponse' }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user account (Public)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthRegisterRequest' }
+      responses:
+        '201':
+          description: User registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserProfile' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in and receive normalized JWT (Public)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthLoginRequest' }
+      responses:
+        '200':
+          description: Authenticated successfully
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthLoginResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+
+  /surplus/photo-upload-url:
+    post:
+      tags: [Surplus]
+      summary: Generate presigned S3 PUT URL for food photo upload (CanteenStaff only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoUploadUrlRequest' }
+      responses:
+        '200':
+          description: Presigned upload URL generated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PhotoUploadUrlResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+
+  /surplus:
+    post:
+      tags: [Surplus]
+      summary: Post new surplus food batch and trigger Rekognition label detection (CanteenStaff only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSurplusRequest' }
+      responses:
+        '201':
+          description: Surplus batch created (status AVAILABLE)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+
+    get:
+      tags: [Surplus]
+      summary: Browse or filter surplus batches (All 4 roles)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/SurplusStatus' }
+        - name: tag
+          in: query
+          required: false
+          schema: { type: string }
+        - name: schoolId
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Matching surplus batches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+
+  /surplus/{surplusId}:
+    get:
+      tags: [Surplus]
+      summary: Get single surplus batch details (All 4 roles)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: surplusId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Surplus batch details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+
+    patch:
+      tags: [Surplus]
+      summary: Edit or cancel an AVAILABLE listing (CanteenStaff only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: surplusId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateSurplusRequest' }
+      responses:
+        '200':
+          description: Listing updated or cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+
+  /surplus/{surplusId}/claim:
+    post:
+      tags: [Claims]
+      summary: Atomically claim an available surplus batch (CharityNGO only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: surplusId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimSurplusRequest' }
+      responses:
+        '200':
+          description: Claim succeeded (winner receives pickupQrToken)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+
+  /surplus/{surplusId}/cancel-claim:
+    post:
+      tags: [Claims]
+      summary: Release a claimed batch back to AVAILABLE if not expired (CharityNGO owner only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: surplusId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Claim cancelled and batch returned to AVAILABLE
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+
+  /dispatches:
+    get:
+      tags: [Dispatch]
+      summary: List delivery tasks by lifecycle status (All 4 roles)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [CLAIMED, ASSIGNED, PICKED_UP, DELIVERED]
+      responses:
+        '200':
+          description: Matching delivery tasks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+
+  /surplus/{surplusId}/dispatch/accept:
+    post:
+      tags: [Dispatch]
+      summary: Atomically accept a CLAIMED delivery task -> ASSIGNED (Volunteer only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: surplusId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Dispatch assigned to volunteer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+
+  /surplus/{surplusId}/dispatch/status:
+    patch:
+      tags: [Dispatch]
+      summary: Advance delivery status ASSIGNED -> PICKED_UP (QR verified) -> DELIVERED (Volunteer or CanteenStaff)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: surplusId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDeliveryStatusRequest' }
+      responses:
+        '200':
+          description: Delivery status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SurplusItem' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+        '409': { $ref: '#/components/responses/Conflict409' }
+
+  /users/me/alert-preferences:
+    put:
+      tags: [Alerts]
+      summary: Update SNS email alert subscription and food tag filters (CharityNGO or SchoolAdmin)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlertPreferencesRequest' }
+      responses:
+        '200':
+          description: Alert preferences saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AlertPreferencesResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Retrieve Impact Dashboard totals and next-day surplus forecast (SchoolAdmin or CanteenStaff)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 90, default: 7 }
+      responses:
+        '200':
+          description: Aggregated impact metrics
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+
+  /admin/organisations:
+    get:
+      tags: [Admin]
+      summary: List organisations pending or approved (SchoolAdmin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [PENDING, APPROVED] }
+      responses:
+        '200':
+          description: List of organisations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
+
+  /admin/organisations/{orgId}/approve:
+    patch:
+      tags: [Admin]
+      summary: Approve or revoke an organisation (SchoolAdmin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - name: orgId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApproveOrganisationRequest' }
+      responses:
+        '200':
+          description: Organisation approval status updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organisation' }
+        '401': { $ref: '#/components/responses/Unauthorized401' }
+        '403': { $ref: '#/components/responses/Forbidden403' }
