@@ -61,8 +61,10 @@ def disable_alerts(user_id):
     table = aws.table("ALERT_PREFERENCES_TABLE")
     saved = table.get_item(Key={"userId": user_id}).get("Item")
     if saved:
-        unsubscribe(aws.client("sns"), saved["subscriptionArn"])
-        table.delete_item(Key={"userId": user_id})
+        # Keep the record of an unconfirmed subscription. The user could still
+        # confirm it later, and we need its ARN to change or remove it then.
+        if unsubscribe(aws.client("sns"), saved["subscriptionArn"]):
+            table.delete_item(Key={"userId": user_id})
 
 
 def filter_policy(tags):
@@ -103,13 +105,16 @@ def update_filter(sns, arn, tags):
 
 
 def unsubscribe(sns, arn):
+    """Returns False if SNS refuses because the address was never confirmed."""
     try:
         sns.unsubscribe(SubscriptionArn=arn)
     except ClientError as err:
-        # Already gone, or never confirmed. SNS removes unconfirmed ones itself.
-        if error_name(err) not in ("NotFound", "InvalidParameter"):
+        if error_name(err) == "InvalidParameter":
+            logger.info("Subscription %s is unconfirmed, so it was not removed", arn)
+            return False
+        if error_name(err) != "NotFound":
             raise
-        logger.info("Subscription %s was not active", arn)
+    return True
 
 
 def error_name(err):

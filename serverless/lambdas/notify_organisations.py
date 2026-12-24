@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from time import monotonic
 
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
@@ -12,7 +13,9 @@ from shared import aws
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
-# One slow browser connection must not use up the Lambda's 10 second timeout.
+# Limits on browser pushes, so slow connections leave time to send the email
+# before the Lambda's 30 second timeout.
+PUSH_SECONDS = 15
 PUSH_CONFIG = Config(connect_timeout=2, read_timeout=2, retries={"total_max_attempts": 1})
 
 
@@ -42,7 +45,11 @@ def push(event):
     websocket = aws.client("apigatewaymanagementapi", endpoint_url=endpoint, config=PUSH_CONFIG)
     table = aws.table("CONNECTIONS_TABLE")
     data = json.dumps(event).encode()
+    started = monotonic()
     for connection_id in open_connections(table):
+        if monotonic() - started > PUSH_SECONDS:
+            logger.warning("Push time limit reached, skipping the remaining connections")
+            return
         try:
             websocket.post_to_connection(ConnectionId=connection_id, Data=data)
         except (BotoCoreError, ClientError) as err:

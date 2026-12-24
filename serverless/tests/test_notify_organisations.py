@@ -156,3 +156,12 @@ def test_email_failure_is_retried(connections, fake):
     fake.email_error = aws_error("InternalError")
     result = notify_organisations.handler(sqs(json.dumps(make_event())), None)
     assert result == {"batchItemFailures": [{"itemIdentifier": "m1"}]}
+
+
+def test_slow_connections_do_not_block_email(connections, fake, monkeypatch):
+    clock = iter([0, 0, 100])  # start, before c1, before c2
+    monkeypatch.setattr(notify_organisations, "monotonic", lambda: next(clock), raising=False)
+    result = notify_organisations.handler(sqs(json.dumps(make_event())), None)
+    assert result == {"batchItemFailures": []}
+    assert len(fake.pushed) == 1
+    assert len(fake.emails) == 1

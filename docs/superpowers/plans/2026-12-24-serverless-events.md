@@ -255,12 +255,12 @@ def test_error_response_matches_contract():
 
 | Resource | Settings |
 |---|---|
-| All functions | `python3.12`, `CodeUri: ../lambdas/`, 256 MB, 10 s timeout, `LabRole` |
+| All functions | `python3.12`, `CodeUri: ../lambdas/`, 256 MB, 10 s timeout (`NotifyOrganisations` 30 s), `LabRole` |
 | Topics | `surplus-events`, `surplus-alerts` |
-| `notify-queue` | visibility timeout 60 s; redrive to `notify-dlq`, `maxReceiveCount: 3`; queue policy lets only `surplus-events` send |
+| `notify-queue` | visibility timeout 180 s; redrive to `notify-dlq`, `maxReceiveCount: 3`; queue policy lets only `surplus-events` send |
 | Topic to queue | `RawMessageDelivery: true` |
 | StreamRouter source | batch 10, `TRIM_HORIZON`, `ReportBatchItemFailures`, 5 retries, on-failure destination `notify-dlq` |
-| Notify source | batch 10, `ReportBatchItemFailures` |
+| Notify source | batch 1, `ReportBatchItemFailures` |
 | ExpireSurplus source | SAM `Schedule` event, `rate(1 minute)` (an EventBridge rule, not Scheduler) |
 | DLQ alarm | `ApproximateNumberOfMessagesVisible`, Maximum, 60 s, 1 period, `> 0`, missing data `notBreaching` |
 | `AlertPreferences` table | PK `userId`, on-demand |
@@ -283,7 +283,8 @@ The StreamRouter failure destination is an addition to the spec. It meets the go
 - [ ] **Step 2: Subscribe.** Invoke AlertPreferences with a test event for tag `halal`, then confirm from the inbox. Expected: 200, and SNS shows the subscription as confirmed.
 - [ ] **Step 3: Post.** Invoke PostSurplus with tag `halal`, then with `vegan`. Expected: 201 twice, and one email, for `halal` only.
 - [ ] **Step 4: Expire.** Post with a deadline 90 seconds ahead. Expected: `EXPIRED` within about a minute of the deadline.
-- [ ] **Step 5: Fail.** Send `not-json` to `notify-queue`. Expected: it reaches `notify-dlq` after 3 receives (about 3 minutes) and the alarm enters `ALARM`. Save a screenshot, then purge the DLQ.
+- [ ] **Step 5: Fail.** Send `not-json` to `notify-queue`. Expected: it reaches `notify-dlq` after 3 receives (about 9 minutes) and the alarm enters `ALARM`. Save a screenshot, then purge the DLQ.
+- [ ] **Step 5a: Unsubscribe, then change settings.** Use the email's unsubscribe link, then invoke AlertPreferences with a different tag. Expected: a new confirmation email. SNS may instead accept the change on the old subscription and send nothing; if so, fix `update_filter` before handing over.
 - [ ] **Step 6: Write the README.** Cover test and deploy commands, event format, parameters and outputs, and the notes below for teammates.
 - [ ] **Step 7: Commit** as `docs(serverless): add events stack guide`.
 - [ ] **Step 8: Repeat Step 3 with a browser connected** once M4's WebSocket API exists, passing its endpoint as `WsEndpoint`. Expected: a push within 5 seconds.

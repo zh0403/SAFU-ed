@@ -146,8 +146,25 @@ def test_disable(preferences, existing, sns, put):
 
 
 @pytest.mark.parametrize("code", ["InvalidParameter", "InvalidParameterException"])
-def test_disable_unconfirmed(preferences, existing, sns, put, code):
+def test_disable_unconfirmed_keeps_record(preferences, existing, sns, put, code):
+    """SNS cannot remove an unconfirmed subscription, so we must not lose track of it."""
     sns.errors["unsubscribe"] = code
+    status, body = put(enabled=False)
+    assert (status, body["subscribed"]) == (200, False)
+    assert rows(preferences) == [existing]
+
+
+def test_enable_again_while_unconfirmed_reuses_subscription(preferences, existing, sns, put):
+    sns.errors["unsubscribe"] = "InvalidParameter"
+    put(enabled=False)
+    status, _ = put(tags=["vegan"])
+    assert status == 200
+    assert sns.requests("subscribe") == []
+    assert rows(preferences) == [{**existing, "tags": ["vegan"]}]
+
+
+def test_disable_after_email_unsubscribe(preferences, existing, sns, put):
+    sns.errors["unsubscribe"] = "NotFound"
     status, _ = put(enabled=False)
     assert status == 200
     assert rows(preferences) == []

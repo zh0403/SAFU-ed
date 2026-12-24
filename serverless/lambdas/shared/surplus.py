@@ -31,9 +31,11 @@ def to_utc(value):
     if parsed.tzinfo is None:
         raise ValueError("time must include a timezone")
     try:
-        return parsed.astimezone(timezone.utc).strftime(TIME_FORMAT)
+        utc = parsed.astimezone(timezone.utc)
     except OverflowError as err:
         raise ValueError("time is out of range") from err
+    # isoformat always writes a four-digit year; strftime does not on Linux.
+    return utc.isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def normalise_tags(tags):

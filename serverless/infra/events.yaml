@@ -68,7 +68,7 @@ Resources:
     Properties:
       QueueName: notify-queue
       # AWS recommends at least six times the consumer's timeout.
-      VisibilityTimeout: 60
+      VisibilityTimeout: 180
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt NotifyDlq.Arn
         maxReceiveCount: 3
@@ -107,6 +107,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: notify_organisations.handler
+      Timeout: 30
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Environment:
         Variables:
@@ -118,7 +119,8 @@ Resources:
           Type: SQS
           Properties:
             Queue: !GetAtt NotifyQueue.Arn
-            BatchSize: 10
+            # One message per run, so a timeout cannot resend another message's email.
+            BatchSize: 1
             FunctionResponseTypes: [ReportBatchItemFailures]
 
   NotifyDlqAlarm:

@@ -16,6 +16,11 @@ def test_to_utc_rejects_missing_timezone():
         to_utc("2027-01-02T13:30:00")
 
 
+def test_to_utc_pads_early_years():
+    # Linux does not pad years in strftime, and "27-01-02" would sort after "2026".
+    assert to_utc("0027-01-02T05:30:00Z") == "0027-01-02T05:30:00Z"
+
+
 def test_normalise_tags():
     assert normalise_tags([" Halal ", "halal", "", "Rice"]) == ["halal", "rice"]
 
