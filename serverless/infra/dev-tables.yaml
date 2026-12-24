@@ -1,0 +1,43 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Stand-in tables for testing events.yaml alone. Not for the final deployment.
+
+Resources:
+  SurplusTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - { AttributeName: surplusId, KeyType: HASH }
+      AttributeDefinitions:
+        - { AttributeName: surplusId, AttributeType: S }
+        - { AttributeName: status, AttributeType: S }
+        - { AttributeName: pickupDeadline, AttributeType: S }
+      GlobalSecondaryIndexes:
+        - IndexName: status-pickupDeadline-index
+          KeySchema:
+            - { AttributeName: status, KeyType: HASH }
+            - { AttributeName: pickupDeadline, KeyType: RANGE }
+          Projection:
+            ProjectionType: ALL
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+
+  ConnectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - { AttributeName: connectionId, KeyType: HASH }
+      AttributeDefinitions:
+        - { AttributeName: connectionId, AttributeType: S }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+Outputs:
+  SurplusTableName:
+    Value: !Ref SurplusTable
+  SurplusStreamArn:
+    Value: !GetAtt SurplusTable.StreamArn
+  ConnectionsTableName:
+    Value: !Ref ConnectionsTable

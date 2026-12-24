@@ -1,0 +1,187 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: SAFU-ed serverless events - posting, notifications, expiry and email alerts (M2).
+
+Parameters:
+  SurplusTableName:
+    Type: String
+  SurplusStreamArn:
+    Type: String
+  ConnectionsTableName:
+    Type: String
+  PhotoBucketName:
+    Type: String
+  WsEndpoint:
+    Type: String
+    Default: ""
+    Description: WebSocket callback URL (https://...). Leave empty to turn off browser pushes.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: ../lambdas/
+    MemorySize: 256
+    Timeout: 10
+
+# Learner Lab does not allow new IAM roles, so every function uses LabRole.
+Resources:
+  # --- Posting: called through M4's API Gateway ---
+  PostSurplusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: post_surplus.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Environment:
+        Variables:
+          SURPLUS_TABLE: !Ref SurplusTableName
+          PHOTO_BUCKET: !Ref PhotoBucketName
+
+  # --- Events: table stream -> topic -> queue -> notifier ---
+  StreamRouterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: stream_router.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Environment:
+        Variables:
+          EVENTS_TOPIC_ARN: !Ref SurplusEventsTopic
+      Events:
+        SurplusStream:
+          Type: DynamoDB
+          Properties:
+            Stream: !Ref SurplusStreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 10
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            MaximumRetryAttempts: 5
+            DestinationConfig:
+              OnFailure:
+                Destination: !GetAtt NotifyDlq.Arn
+
+  SurplusEventsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: surplus-events
+
+  NotifyQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: notify-queue
+      # AWS recommends at least six times the consumer's timeout.
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt NotifyDlq.Arn
+        maxReceiveCount: 3
+
+  NotifyDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: notify-dlq
+      MessageRetentionPeriod: 1209600  # 14 days, the maximum
+
+  NotifyQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref NotifyQueue]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: sns.amazonaws.com }
+            Action: sqs:SendMessage
+            Resource: !GetAtt NotifyQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !Ref SurplusEventsTopic
+
+  NotifyQueueSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref SurplusEventsTopic
+      Protocol: sqs
+      Endpoint: !GetAtt NotifyQueue.Arn
+      # Deliver our JSON as it is, without SNS's wrapper around it.
+      RawMessageDelivery: true
+
+  NotifyOrganisationsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: notify_organisations.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Environment:
+        Variables:
+          CONNECTIONS_TABLE: !Ref ConnectionsTableName
+          WS_ENDPOINT: !Ref WsEndpoint
+          ALERTS_TOPIC_ARN: !Ref SurplusAlertsTopic
+      Events:
+        Queue:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt NotifyQueue.Arn
+            BatchSize: 10
+            FunctionResponseTypes: [ReportBatchItemFailures]
+
+  NotifyDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A surplus notification failed every retry.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - { Name: QueueName, Value: !GetAtt NotifyDlq.QueueName }
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  # --- Email alerts: a separate topic, so the notifier cannot trigger itself ---
+  SurplusAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: surplus-alerts
+
+  AlertPreferencesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+
+  AlertPreferencesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: alert_preferences.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Environment:
+        Variables:
+          ALERT_PREFERENCES_TABLE: !Ref AlertPreferencesTable
+          ALERTS_TOPIC_ARN: !Ref SurplusAlertsTopic
+
+  # --- Expiry: an EventBridge rule runs this every minute ---
+  ExpireSurplusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: expire_surplus.handler
+      Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
+      Environment:
+        Variables:
+          SURPLUS_TABLE: !Ref SurplusTableName
+      Events:
+        EveryMinute:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+
+Outputs:
+  PostSurplusFunctionArn:
+    Value: !GetAtt PostSurplusFunction.Arn
+  AlertPreferencesFunctionArn:
+    Value: !GetAtt AlertPreferencesFunction.Arn
+  NotifyQueueUrl:
+    Value: !Ref NotifyQueue
+  NotifyDlqUrl:
+    Value: !Ref NotifyDlq
