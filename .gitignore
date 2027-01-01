@@ -1,8 +1,9 @@
-# Configs
+# Configs & Secrets
 .env
 .env.*
+!.env.example
 *.pem
-.key
+*.key
 .aws/
 appsettings*.json
 
@@ -18,4 +19,8 @@ venv/
 samconfig.toml
 node_modules/
 dist/
-/DS_Store
+.DS_Store
+
+# Local Notes
+my_note/
+todolist.md

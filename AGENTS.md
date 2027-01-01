@@ -23,20 +23,20 @@
    - **Roles:** 4 user groups (`Canteen Staff`, `Charity/NGO`, `Volunteer`, `School Admin`).
 3. **Feature Parity Mandate:**
    - Both Monolith and Serverless stacks must expose the **same core API contract** and functional lifecycle: `AVAILABLE` $\rightarrow$ `CLAIMED` (atomic lock, HTTP 409 for losers) $\rightarrow$ `ASSIGNED` $\rightarrow$ `PICKED_UP` $\rightarrow$ `DELIVERED` (plus `EXPIRED` at deadline).
-4. **Zero-Contribution Prevention & AI Policy:**
-   - Every member **must** have verifiable Git commits in **both** Monolith and Serverless codebases.
-   - **Yellow-Tier AI Policy:** Keep code modular, clean, and explainable for the 5-minute individual Q&A (Task #3).
+4. **Two-Subteam Ownership & AI Policy:**
+   - The team is divided into **2 focused sub-teams** (Monolith Team: M1 + M3; Serverless Team: M2 + M4) so each member owns one stack cleanly without cross-stack context switching. Every member must still have verifiable Git commits in their assigned codebase and understand *both* architectures for the 5-minute individual Q&A (Task #3).
+   - **Yellow-Tier AI Policy:** Keep code modular, clean, and explainable for the 5-minute individual Q&A (Task #3), and log AI prompts/verification notes for the AI Declaration Form.
 
 ---
 
-## 2. Team Ownership Matrix (Slide 13 Baseline)
+## 2. Team Ownership Matrix (2-Subteam Execution Split)
 
-| Member | Role | Monolith | Serverless | Key Secondary Ownership |
-| :--- | :--- | :---: | :---: | :--- |
-| **M1: Kee Wen Fei** | Monolith & Deployment Lead | **35%** (VPC, ALB, ASG, EC2) | 15% | **40% AWS Deployment** (CloudFormation) |
-| **M2: Teh Jun Heng** | Serverless & Cost Lead | 15% | **35%** (Lambdas, Streams, SNS/SQS) | **40% Monitoring & Cost Analysis** |
-| **M3: Chen Jun Voon** | Use Case & Monolith Data Lead | **35%** (RDS MySQL, Row Locks, Dispatch) | 15% | 40% Use Case Diagram |
-| **M4: Khoo Zong Hao** | Serverless & Testing Lead | 15% (Shared SPA, Auth, Logging) | **35%** (API GW, Cognito, WebSocket) | **40% Testing & Evaluation** (k6) |
+| Member | Sub-Team & Role | Assigned Codebase & Branch | Primary Ownership |
+| :--- | :--- | :--- | :--- |
+| **M1: Kee Wen Fei** | **Monolith Team** — Infra & App Shell Lead | `monolith/` (`feat/monolith-infra`) | VPC, ALB, ASG, EC2, CloudFormation, Python app shell, JWT auth + 4 roles, `/health`, S3 presigned upload + Rekognition, CloudWatch logging |
+| **M3: Chen Jun Voon** | **Monolith Team** — Data & Logic Lead | `monolith/` (`feat/monolith-data`) | RDS MySQL schema, surplus CRUD, SQL row-level claim locks (`409`), dispatch + QR, 1-min expiry cron with DB lock, SNS alerts, analytics/admin |
+| **M2: Teh Jun Heng** | **Serverless Team** — Event Pipeline & Cost Lead | `serverless/` (`feat/serverless-events`) | DynamoDB `Surplus` + 3 GSIs + Streams, `PostSurplus` (+ Rekognition), `StreamRouter`, SNS $\rightarrow$ SQS (+ DLQ) $\rightarrow$ `NotifyOrganisations`, 1-min EventBridge `ExpireSurplus`, **Monitoring & Cost Analysis** |
+| **M4: Khoo Zong Hao** | **Serverless Team** — API/Auth, SPA & Testing Lead | `serverless/`, `frontend/`, `tests/k6/` (`feat/serverless-api-spa`) | Cognito User Pool (4 groups), API Gateway REST + WebSocket (`WsConnect`/`WsDisconnect` + `Connections` TTL), `ListSurplus`, `ClaimSurplus` (conditional write), `AcceptDispatch`/`UpdateDelivery`, Shared S3 SPA, **k6 Testing & Evaluation** |
 
 ---
 
@@ -54,22 +54,20 @@
 
 ---
 
-## 4. Reverse-Engineered Master Work List (Target: 8 Jan 2027)
+## 4. Master Work List (Target: 8 Jan 2027)
 
 ### Stage 1: Contract Lock & Learner Lab Smoke Test *(Immediate — Days 1–2)*
 - [x] Audit Task #2 and Task #3 rubric requirements from the assignment guideline (report structure, video length, naming conventions, required metrics).
 - [x] Run AWS Learner Lab (`us-east-1` / `LabRole`) smoke test to verify permissions for: `rekognition:DetectLabels`, Cognito User Pools, API Gateway WebSockets, DynamoDB Streams, and EventBridge Rules. *(All 5 passed on 21 Dec 2026 — zero Task #1 deviations needed.)*
-- [ ] Freeze tech stack (Python) and publish a single **Shared OpenAPI Contract** (endpoints, JSON payloads, HTTP `409 Conflict` format, JWT role claims) so the shared SPA works identically against both stacks.
+- [x] Freeze tech stack (Python) and publish a single **Shared OpenAPI Contract** (`docs/openapi.yaml`: endpoints, JSON payloads, HTTP `409 Conflict` format, JWT role claims) so the shared SPA works identically against both stacks.
 
-### Stage 2: Core Implementation — Monolith Stack *(Days 3–7)*
-- [ ] **M1 & M3:** Build monolithic backend (JWT auth + 4 role checks, surplus CRUD, S3 presigned upload + Rekognition, RDS row-lock claiming, dispatch/QR, 1-min expiry cron with DB lock, SNS alerts).
-- [ ] **M4 (15%):** Integrate shared SPA frontend with Monolith endpoints, align JWT auth client, and add CloudWatch structured logging / `/health` endpoint.
-- [ ] **M2 (15%):** Wire SNS tag-filtered notification helper and CloudWatch custom metrics.
+### Stage 2: Core Implementation — Monolith Team *(Days 3–7 — M1 & M3)*
+- [ ] **M1 (`feat/monolith-infra`):** Build CloudFormation stack (VPC, Public/Private Subnets, ALB, ASG EC2 `t3.micro`, Single-AZ RDS MySQL, S3 private bucket, SNS topic, CloudWatch Logs/Alarms using `LabRole`), Python app bootstrap, JWT auth + 4-role middleware, `/health`, and S3 presigned upload + Rekognition `DetectLabels`.
+- [ ] **M3 (`feat/monolith-data`):** Build RDS MySQL schema + migrations, surplus CRUD, atomic SQL row-lock claiming (`409` for losers), volunteer dispatch + QR verification, 1-min expiry cron with DB lock, SNS tag-filtered notifications, and analytics/admin endpoints matching `docs/openapi.yaml`.
 
-### Stage 3: Core Implementation — Serverless Stack *(Days 3–8)*
-- [ ] **M4 (35%):** Provision Cognito User Pool (4 role groups), API Gateway REST (Cognito authorizer) + WebSocket API (`WsConnect`/`WsDisconnect` + `Connections` table with TTL), and S3 static SPA with environment toggle (Monolith vs. Serverless URL).
-- [ ] **M2 (35%):** Build `PostSurplus` (+ Rekognition), `StreamRouter`, SNS $\rightarrow$ SQS (+ DLQ) $\rightarrow$ `NotifyOrganisations` (WebSocket push + SNS email), and `ExpireSurplus` (1-min EventBridge rule).
-- [ ] **M3 & M1 (15% each):** Implement `ClaimSurplus` (DynamoDB conditional write `status = AVAILABLE AND pickupDeadline > now` + reserved concurrency), `ListSurplus`, `AcceptDispatch`/`UpdateDelivery`, and CloudFormation/SAM IaC templates.
+### Stage 3: Core Implementation — Serverless Team & Shared SPA *(Days 3–8 — M2 & M4)*
+- [ ] **M2 (`feat/serverless-events`):** Provision DynamoDB `Surplus` table + 3 GSIs + Streams, build `PostSurplus` (+ Rekognition), `StreamRouter`, SNS `surplus-events` $\rightarrow$ SQS `notify-queue` (+ DLQ + CloudWatch Alarm) $\rightarrow$ `NotifyOrganisations` (WebSocket push + SNS email), and 1-min EventBridge Rule $\rightarrow$ `ExpireSurplus`.
+- [ ] **M4 (`feat/serverless-api-spa`):** Provision Cognito User Pool (4 role groups), API Gateway REST (Cognito authorizer) + WebSocket API (`WsConnect`/`WsDisconnect` + `Connections` table with TTL), build `ListSurplus`, `ClaimSurplus` (DynamoDB conditional write + reserved concurrency), `AcceptDispatch`/`UpdateDelivery`, and build the Shared S3 SPA (`frontend/`) with Monolith vs. Serverless URL toggle.
 
 ### Stage 4: AWS Deployment & Parity Verification *(Days 9–11)*
 - [ ] Deploy Monolith stack to `us-east-1` via CloudFormation (`LabRole`).
