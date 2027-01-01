@@ -4,6 +4,7 @@ using SafuEd.Api.Claims;
 using SafuEd.Api.Common;
 using SafuEd.Api.Data;
 using SafuEd.Api.Dispatch;
+using SafuEd.Api.Expiry;
 using SafuEd.Api.Surplus;
 
 namespace SafuEd.Api;
@@ -22,6 +23,7 @@ public static class SafuEdSetup
         services.AddSingleton<DemoSeeder>();
         services.AddSingleton<ClaimService>();
         services.AddSingleton<DispatchService>();
+        services.AddHostedService<ExpiryService>();
 
         services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>())
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UtcJson()))

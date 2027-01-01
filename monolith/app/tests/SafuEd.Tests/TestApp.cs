@@ -3,10 +3,13 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
 using SafuEd.Api.Data;
+using SafuEd.Api.Expiry;
 using SafuEd.Api.Shell;
 
 namespace SafuEd.Tests;
@@ -24,6 +27,14 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     public TestApp() => UseKestrel(0);
 
     public Db Db => Services.GetRequiredService<Db>();
+
+    /// <summary>
+    /// Stops the expiry job running by itself, so it cannot change batches during other tests.
+    /// ExpiryTests runs it directly. Single() also fails if the app forgets to register it.
+    /// </summary>
+    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        builder.ConfigureTestServices(services => services.Remove(
+            services.Single(service => service.ImplementationType == typeof(ExpiryService))));
 
     /// <summary>Builds a fresh database once per test run. Starting the app migrates it.</summary>
     public async Task InitializeAsync()

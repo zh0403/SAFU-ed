@@ -148,6 +148,11 @@ The serverless stack should do the same so that both give the same results.
    and `pickup_deadline <= now`. The update checks both conditions itself, so it can
    never overwrite a claim. `CLAIMED`, `ASSIGNED` and `PICKED_UP` batches never expire
    automatically. This matches the serverless `ExpireSurplus`.
+   The status can change up to a minute after the deadline, but claims stop exactly at the
+   deadline. The rule is one constant, `ExpiryRule` in `Expiry/ExpiryService.cs`.
+   *Open question for the group:* also expire `CLAIMED` batches that no volunteer accepted?
+   If so, change both stacks, and decide about self-collected batches, which never have a
+   volunteer.
 2. **Late accept.** A volunteer cannot accept a delivery after the pickup deadline. The
    API returns 409 `SURPLUS_EXPIRED`, and the batch stays `CLAIMED`.
 3. **Self-collection.** If a charity claims with `requestDelivery: false`, volunteers do
