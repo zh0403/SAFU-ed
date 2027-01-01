@@ -40,7 +40,40 @@ public class ClaimService(Db db)
         return rowsChanged == 1 ? item.VisibleTo(user) : throw WhyClaimFailed(item);
     }
 
-    /// <summary>The UPDATE matched nothing, so look at the batch to explain why.</summary>
+    /// <summary>Puts a claimed batch back to AVAILABLE, so that another charity can claim it.</summary>
+    public async Task<SurplusItem> CancelAsync(string surplusId, CurrentUser user)
+    {
+        await using var connection = await db.OpenAsync();
+        // One statement again, so a volunteer accepting at the same moment cannot be overwritten.
+        var rowsChanged = await connection.ExecuteAsync(
+            """
+            UPDATE surplus
+            SET status = 'AVAILABLE',
+                claimed_by_org_id = NULL,
+                claimed_by_user_id = NULL,
+                claimed_at = NULL,
+                pickup_qr_token = NULL,
+                request_delivery = TRUE
+            WHERE surplus_id = @surplusId
+              AND status = 'CLAIMED'
+              AND claimed_by_org_id = @OrgId
+              AND pickup_deadline > NOW(6)
+            """, new { surplusId, user.OrgId });
+
+        var item = await SurplusItem.FindAsync(connection, surplusId);
+        return rowsChanged == 1 ? item.VisibleTo(user) : throw WhyCancelFailed(item, user);
+    }
+
+    private static ApiException WhyCancelFailed(SurplusItem item, CurrentUser user)
+    {
+        if (item.ClaimedByOrgId is not null && item.ClaimedByOrgId != user.OrgId)
+            return ApiException.Forbidden("Another charity claimed this batch");
+        if (item is { Status: "CLAIMED", DeadlinePassed: true })
+            return ApiException.Conflict("SURPLUS_EXPIRED", "The pickup deadline has passed", item);
+        return ApiException.Conflict("INVALID_STATE_TRANSITION", "Only a CLAIMED batch can be released", item);
+    }
+
+    /// <summary>The claim UPDATE matched nothing, so look at the batch to explain why.</summary>
     private static ApiException WhyClaimFailed(SurplusItem item) => item switch
     {
         // The deadline can pass up to a minute before the expiry job changes the status.

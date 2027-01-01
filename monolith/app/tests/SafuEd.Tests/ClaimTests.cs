@@ -1,7 +1,7 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Dapper;
+using static SafuEd.Tests.Http;
 
 namespace SafuEd.Tests;
 
@@ -182,25 +182,8 @@ public class ClaimTests(TestApp app) : IAsyncLifetime
         await AssertNotClaimedAsync(surplusId, "AVAILABLE");
     }
 
-    private static async Task<(HttpStatusCode Status, JsonElement Body)> ClaimAsync(
-        HttpClient client, string surplusId, string? body = null)
-    {
-        var content = body is null ? null : new StringContent(body, null, "application/json");
-        var response = await client.PostAsync($"/surplus/{surplusId}/claim", content);
-        return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
-    }
-
-    private static void AssertError((HttpStatusCode Status, JsonElement Body) result,
-        HttpStatusCode status, string code, string? surplusId = null, string? currentStatus = null)
-    {
-        Assert.Equal(status, result.Status);
-        var error = result.Body.GetProperty("error");
-        Assert.Equal(code, error.GetProperty("code").GetString());
-        Assert.False(string.IsNullOrEmpty(error.GetProperty("message").GetString()));
-        Assert.EndsWith("Z", error.GetProperty("timestamp").GetString());
-        if (surplusId is not null) Assert.Equal(surplusId, error.GetProperty("surplusId").GetString());
-        if (currentStatus is not null) Assert.Equal(currentStatus, error.GetProperty("currentStatus").GetString());
-    }
+    private static Task<ApiResult> ClaimAsync(HttpClient client, string surplusId, string? body = null) =>
+        client.CallAsync("POST", $"/surplus/{surplusId}/claim", body);
 
     private async Task<(string Status, string? UserId, string? OrgId, string? Token)> ReadRowAsync(string surplusId)
     {

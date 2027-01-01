@@ -19,4 +19,7 @@ public class ClaimsController(ClaimService claims, CurrentUser user) : Controlle
         string surplusId,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ClaimSurplusRequest? request) =>
         claims.ClaimAsync(surplusId, request?.RequestDelivery ?? true, user);
+
+    [HttpPost("cancel-claim")]
+    public Task<SurplusItem> Cancel(string surplusId) => claims.CancelAsync(surplusId, user);
 }

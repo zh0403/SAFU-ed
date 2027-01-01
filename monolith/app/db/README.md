@@ -161,3 +161,14 @@ The serverless stack should do the same so that both give the same results.
    portions in `DELIVERED` batches. The 0.4 kg figure is our assumption, not a sourced one.
 7. **Forecast.** `forecastNextDayPortions` = portions posted in the last `days` days,
    divided by `days` and rounded to a whole number.
+8. **Cancelling a claim.** Only the claiming charity can do it (403 for others), only while
+   the batch is `CLAIMED` and only before the pickup deadline (409 `SURPLUS_EXPIRED` after
+   it). All claim details are cleared, and the next claim gets a new QR token.
+9. **Who can update a delivery.** Only the assigned volunteer, or canteen staff of the school
+   that posted the batch. Everyone else gets 403 `FORBIDDEN`.
+10. **Wrong or missing QR token.** 400 `VALIDATION_ERROR`, and the batch does not change. If
+    the batch is not ready for pickup at all, it is 409 `INVALID_STATE_TRANSITION` instead.
+11. **Late pickup.** Once a volunteer has accepted, pickup and delivery still work after the
+    deadline. Otherwise the batch would be stuck, because it never expires automatically.
+12. **Cancelled batches.** Claiming or accepting one returns 409 `INVALID_STATE_TRANSITION`.
+    Accepting an `EXPIRED` batch returns 409 `SURPLUS_EXPIRED`.

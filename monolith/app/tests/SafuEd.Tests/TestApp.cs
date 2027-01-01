@@ -1,4 +1,7 @@
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Dapper;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -85,6 +88,10 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         return id;
     }
 
+    /// <summary>The demo canteen staff user, whose school posts every test batch.</summary>
+    public static readonly TestUser DemoStaff = new("00000000-0000-4000-8000-000000000011",
+        "canteen@example.com", "Demo Canteen", "CanteenStaff", DemoSeeder.SchoolId, "Demo School");
+
     /// <summary>An HTTP client signed in as this user.</summary>
     public HttpClient ClientFor(TestUser user)
     {
@@ -100,6 +107,34 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
 
 public record TestUser(
     string UserId, string Email, string Name, string Role, string OrgId, string OrgName);
+
+public record ApiResult(HttpStatusCode Status, JsonElement Body);
+
+public static class Http
+{
+    /// <summary>Sends a request with an optional JSON body and reads the JSON reply.</summary>
+    public static async Task<ApiResult> CallAsync(
+        this HttpClient client, string method, string url, string? body = null)
+    {
+        var request = new HttpRequestMessage(new HttpMethod(method), url);
+        if (body is not null) request.Content = new StringContent(body, null, "application/json");
+        var response = await client.SendAsync(request);
+        return new ApiResult(response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+    }
+
+    /// <summary>Checks that the reply is the contract's ErrorResponse.</summary>
+    public static void AssertError(ApiResult result, HttpStatusCode status, string code,
+        string? surplusId = null, string? currentStatus = null)
+    {
+        Assert.Equal(status, result.Status);
+        var error = result.Body.GetProperty("error");
+        Assert.Equal(code, error.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrEmpty(error.GetProperty("message").GetString()));
+        Assert.EndsWith("Z", error.GetProperty("timestamp").GetString());
+        if (surplusId is not null) Assert.Equal(surplusId, error.GetProperty("surplusId").GetString());
+        if (currentStatus is not null) Assert.Equal(currentStatus, error.GetProperty("currentStatus").GetString());
+    }
+}
 
 /// <summary>Test classes in this collection share one TestApp and run one at a time.</summary>
 [CollectionDefinition("api")]
