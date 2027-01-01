@@ -24,3 +24,7 @@ dist/
 # Local Notes
 my_note/
 todolist.md
+
+# .NET
+bin/
+obj/

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Updated 1 Jan 2027:** Tasks 1-7 were finished in Python, then rewritten in C# when the team changed language. Their file names and commands below are out of date; see `serverless/README.md`. Task 8 still applies, using that README's deploy commands and the single `safu-serverless` stack. `dev-tables.yaml` is gone.
+
 **Goal:** Build and deploy M2's five serverless functions: posting surplus, routing events, notifying organisations, expiring food and managing email alerts.
 
 **Architecture:** Five Python Lambdas share one code folder and a small `shared` package. `events.yaml` deploys them with their topics, queue, DLQ, alarm and schedule. Teammates' tables, bucket and WebSocket endpoint are parameters, so this stack can be tested before theirs exist.

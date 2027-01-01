@@ -1,16 +1,12 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
-Description: SAFU-ed serverless events - posting, notifications, expiry and email alerts (M2).
+Description: SAFU-ed serverless stack (shared by M2 and M4).
 
 Parameters:
-  SurplusTableName:
-    Type: String
-  SurplusStreamArn:
-    Type: String
-  ConnectionsTableName:
-    Type: String
   PhotoBucketName:
     Type: String
+    Default: ""
+    Description: Bucket for food photos. Without it, posts are saved with no AI labels.
   WsEndpoint:
     Type: String
     Default: ""
@@ -18,29 +14,80 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: python3.12
-    CodeUri: ../lambdas/
-    MemorySize: 256
-    Timeout: 10
+    Runtime: dotnet10
+    CodeUri: ../lambdas/SafuEd.Lambdas/
+    MemorySize: 512
+    # Allows for a C# cold start plus the 6 second photo check.
+    Timeout: 15
 
 # Learner Lab does not allow new IAM roles, so every function uses LabRole.
 Resources:
+  # --- Tables ---
+  SurplusTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: safu-surplus
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      KeySchema:
+        - { AttributeName: surplusId, KeyType: HASH }
+      AttributeDefinitions:
+        - { AttributeName: surplusId, AttributeType: S }
+        - { AttributeName: status, AttributeType: S }
+        - { AttributeName: pickupDeadline, AttributeType: S }
+        - { AttributeName: schoolId, AttributeType: S }
+        - { AttributeName: createdAt, AttributeType: S }
+        - { AttributeName: claimedByOrgId, AttributeType: S }
+        - { AttributeName: claimedAt, AttributeType: S }
+      GlobalSecondaryIndexes:
+        - IndexName: StatusIndex  # browse by status, and find overdue food
+          KeySchema:
+            - { AttributeName: status, KeyType: HASH }
+            - { AttributeName: pickupDeadline, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: SchoolIndex  # a school's posts, by date
+          KeySchema:
+            - { AttributeName: schoolId, KeyType: HASH }
+            - { AttributeName: createdAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: ClaimedByIndex  # an organisation's claims, by date
+          KeySchema:
+            - { AttributeName: claimedByOrgId, KeyType: HASH }
+            - { AttributeName: claimedAt, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+
+  ConnectionsTable:  # filled by M4's WsConnect and WsDisconnect
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: safu-connections
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - { AttributeName: connectionId, KeyType: HASH }
+      AttributeDefinitions:
+        - { AttributeName: connectionId, AttributeType: S }
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
   # --- Posting: called through M4's API Gateway ---
   PostSurplusFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: post_surplus.handler
+      Handler: SafuEd.Lambdas::SafuEd.Lambdas.PostSurplus::Handle
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Environment:
         Variables:
-          SURPLUS_TABLE: !Ref SurplusTableName
-          PHOTO_BUCKET: !Ref PhotoBucketName
+          SURPLUS_TABLE: !Ref SurplusTable
+          S3_PHOTO_BUCKET: !Ref PhotoBucketName
 
   # --- Events: table stream -> topic -> queue -> notifier ---
   StreamRouterFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: stream_router.handler
+      Handler: SafuEd.Lambdas::SafuEd.Lambdas.StreamRouter::Handle
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Environment:
         Variables:
@@ -49,7 +96,7 @@ Resources:
         SurplusStream:
           Type: DynamoDB
           Properties:
-            Stream: !Ref SurplusStreamArn
+            Stream: !GetAtt SurplusTable.StreamArn
             StartingPosition: TRIM_HORIZON
             BatchSize: 10
             FunctionResponseTypes: [ReportBatchItemFailures]
@@ -106,12 +153,12 @@ Resources:
   NotifyOrganisationsFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: notify_organisations.handler
+      Handler: SafuEd.Lambdas::SafuEd.Lambdas.NotifyOrganisations::Handle
       Timeout: 30
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Environment:
         Variables:
-          CONNECTIONS_TABLE: !Ref ConnectionsTableName
+          CONNECTIONS_TABLE: !Ref ConnectionsTable
           WS_ENDPOINT: !Ref WsEndpoint
           ALERTS_TOPIC_ARN: !Ref SurplusAlertsTopic
       Events:
@@ -156,7 +203,7 @@ Resources:
   AlertPreferencesFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: alert_preferences.handler
+      Handler: SafuEd.Lambdas::SafuEd.Lambdas.AlertPreferences::Handle
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Environment:
         Variables:
@@ -167,11 +214,11 @@ Resources:
   ExpireSurplusFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: expire_surplus.handler
+      Handler: SafuEd.Lambdas::SafuEd.Lambdas.ExpireSurplus::Handle
       Role: !Sub arn:aws:iam::${AWS::AccountId}:role/LabRole
       Environment:
         Variables:
-          SURPLUS_TABLE: !Ref SurplusTableName
+          SURPLUS_TABLE: !Ref SurplusTable
       Events:
         EveryMinute:
           Type: Schedule

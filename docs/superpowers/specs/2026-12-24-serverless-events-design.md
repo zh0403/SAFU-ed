@@ -5,6 +5,9 @@
 Based on `AGENTS.md` and `docs/openapi.yaml`. The proposal PDF was not available
 when this was written; check this document against it, especially the second SNS topic.
 
+**Updated 1 Jan 2027:** the team moved from Python to C#, so the functions are now .NET 10.
+M2 owns the `Surplus` table, and both serverless members share `serverless/infra/template.yaml`.
+
 ## Intent
 
 Tell charities and volunteers about surplus food within 5 seconds of it being
@@ -15,8 +18,8 @@ posted, and stop offering food whose pickup deadline has passed.
 - A failed notification never blocks a post or a claim, and is never silently lost.
 - Small functions that the owner can explain in the Q&A.
 
-**Non-goals:** claiming, listing and dispatch (M3/M1); Cognito, REST and WebSocket
-API setup, and the SPA (M4); the monolith SNS helper, dashboards and cost analysis
+**Non-goals:** claiming, listing and dispatch (M4); Cognito, REST and WebSocket
+API setup, and the SPA (M4); dashboards and cost analysis
 (later M2 work).
 
 **Constraints:** `us-east-1`; the existing `LabRole` for every Lambda; no custom IAM
@@ -92,16 +95,16 @@ Delivery is at least once, so duplicates are possible. The SPA should ignore an
 
 | Table | Proposed keys | Agree with |
 |---|---|---|
-| `Surplus` | PK `surplusId`; GSI `status` + `pickupDeadline`; stream with new and old images | M3, M1 |
-| `Connections` | PK `connectionId`; `expiresAt` as TTL | M4 |
+| `safu-surplus` | PK `surplusId`; `StatusIndex` (`status` + `pickupDeadline`), `SchoolIndex` (`schoolId` + `createdAt`), `ClaimedByIndex` (`claimedByOrgId` + `claimedAt`); stream with new and old images | M4 |
+| `safu-connections` | PK `connectionId`; `expiresAt` as TTL | M4 |
 | `AlertPreferences` | PK `userId` | M2 only |
 
-M3 and M1 define the other two `Surplus` GSIs. All timestamps are UTC in the form
+All timestamps are UTC in the form
 `YYYY-MM-DDTHH:MM:SSZ`, because the expiry query compares them as strings.
 
 ## Testing
 
-- Unit tests run without AWS and cover: role and validation errors, Rekognition failure,
+- Unit tests run without AWS, using DynamoDB Local, and cover: role and validation errors, Rekognition failure,
   ignored edits, QR token removal, dead connections, partial batch failure, and the
   expire-versus-claim race.
 - On AWS: a post reaches a browser and a confirmed inbox; a forced failure reaches the

@@ -18,7 +18,7 @@
 ## Locked AWS & Naming Standards (Must Match Across Team)
 - **Region:** `us-east-1` (AWS Academy Learner Lab)
 - **IAM Role:** Always reference `!Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"` (never create custom IAM roles in CloudFormation/SAM)
-- **Backend Language:** Python (Monolith & Serverless Lambdas)
+- **Backend Language:** C# (ASP.NET Core for the Monolith, .NET 10 for the Serverless Lambdas)
 - **DynamoDB Tables:**
   - `SURPLUS_TABLE=safu-surplus` (PK: `surplusId`; GSIs: `StatusIndex`, `SchoolIndex`, `ClaimedByIndex`)
   - `CONNECTIONS_TABLE=safu-connections` (PK: `connectionId`; TTL: `expiresAt`)

@@ -33,7 +33,7 @@
 
 | Member | Sub-Team & Role | Assigned Codebase & Branch | Primary Ownership |
 | :--- | :--- | :--- | :--- |
-| **M1: Kee Wen Fei** | **Monolith Team** — Infra & App Shell Lead | `monolith/` (`feat/monolith-infra`) | VPC, ALB, ASG, EC2, CloudFormation, Python app shell, JWT auth + 4 roles, `/health`, S3 presigned upload + Rekognition, CloudWatch logging |
+| **M1: Kee Wen Fei** | **Monolith Team** — Infra & App Shell Lead | `monolith/` (`feat/monolith-infra`) | VPC, ALB, ASG, EC2, CloudFormation, ASP.NET Core app shell, JWT auth + 4 roles, `/health`, S3 presigned upload + Rekognition, CloudWatch logging |
 | **M3: Chen Jun Voon** | **Monolith Team** — Data & Logic Lead | `monolith/` (`feat/monolith-data`) | RDS MySQL schema, surplus CRUD, SQL row-level claim locks (`409`), dispatch + QR, 1-min expiry cron with DB lock, SNS alerts, analytics/admin |
 | **M2: Teh Jun Heng** | **Serverless Team** — Event Pipeline & Cost Lead | `serverless/` (`feat/serverless-events`) | DynamoDB `Surplus` + 3 GSIs + Streams, `PostSurplus` (+ Rekognition), `StreamRouter`, SNS $\rightarrow$ SQS (+ DLQ) $\rightarrow$ `NotifyOrganisations`, 1-min EventBridge `ExpireSurplus`, **Monitoring & Cost Analysis** |
 | **M4: Khoo Zong Hao** | **Serverless Team** — API/Auth, SPA & Testing Lead | `serverless/`, `frontend/`, `tests/k6/` (`feat/serverless-api-spa`) | Cognito User Pool (4 groups), API Gateway REST + WebSocket (`WsConnect`/`WsDisconnect` + `Connections` TTL), `ListSurplus`, `ClaimSurplus` (conditional write), `AcceptDispatch`/`UpdateDelivery`, Shared S3 SPA, **k6 Testing & Evaluation** |
@@ -59,10 +59,10 @@
 ### Stage 1: Contract Lock & Learner Lab Smoke Test *(Immediate — Days 1–2)*
 - [x] Audit Task #2 and Task #3 rubric requirements from the assignment guideline (report structure, video length, naming conventions, required metrics).
 - [x] Run AWS Learner Lab (`us-east-1` / `LabRole`) smoke test to verify permissions for: `rekognition:DetectLabels`, Cognito User Pools, API Gateway WebSockets, DynamoDB Streams, and EventBridge Rules. *(All 5 passed on 21 Dec 2026 — zero Task #1 deviations needed.)*
-- [x] Freeze tech stack (Python) and publish a single **Shared OpenAPI Contract** (`docs/openapi.yaml`: endpoints, JSON payloads, HTTP `409 Conflict` format, JWT role claims) so the shared SPA works identically against both stacks.
+- [x] Freeze tech stack (C#: ASP.NET Core monolith, .NET 10 Lambdas) and publish a single **Shared OpenAPI Contract** (`docs/openapi.yaml`: endpoints, JSON payloads, HTTP `409 Conflict` format, JWT role claims) so the shared SPA works identically against both stacks.
 
 ### Stage 2: Core Implementation — Monolith Team *(Days 3–7 — M1 & M3)*
-- [ ] **M1 (`feat/monolith-infra`):** Build CloudFormation stack (VPC, Public/Private Subnets, ALB, ASG EC2 `t3.micro`, Single-AZ RDS MySQL, S3 private bucket, SNS topic, CloudWatch Logs/Alarms using `LabRole`), Python app bootstrap, JWT auth + 4-role middleware, `/health`, and S3 presigned upload + Rekognition `DetectLabels`.
+- [ ] **M1 (`feat/monolith-infra`):** Build CloudFormation stack (VPC, Public/Private Subnets, ALB, ASG EC2 `t3.micro`, Single-AZ RDS MySQL, S3 private bucket, SNS topic, CloudWatch Logs/Alarms using `LabRole`), ASP.NET Core app bootstrap, JWT auth + 4-role middleware, `/health`, and S3 presigned upload + Rekognition `DetectLabels`.
 - [ ] **M3 (`feat/monolith-data`):** Build RDS MySQL schema + migrations, surplus CRUD, atomic SQL row-lock claiming (`409` for losers), volunteer dispatch + QR verification, 1-min expiry cron with DB lock, SNS tag-filtered notifications, and analytics/admin endpoints matching `docs/openapi.yaml`.
 
 ### Stage 3: Core Implementation — Serverless Team & Shared SPA *(Days 3–8 — M2 & M4)*
