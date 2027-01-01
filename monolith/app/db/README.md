@@ -83,6 +83,9 @@ Schools, charities and volunteer groups.
   must allow it. The temporary version does not.
 - **401 and 403 responses** must use the contract's `ErrorResponse`. `Shell/AuthSetup.cs`
   shows how with `ApiException`.
+- **Photos:** replace `Shell/PhotoService.cs`, but keep the `IPhotoService` interface and
+  register it in `Program.cs`. `GetPhotoUrl` runs for every batch in a list, so it must be
+  fast. Making a presigned URL is, because it does not call AWS.
 - **`Program.cs`** must call `builder.Services.AddSafuEd()`, then
   `await app.MigrateDatabaseAsync()` before `app.Run()`.
 
@@ -101,7 +104,7 @@ Schools, charities and volunteer groups.
 For the deployment, EC2 needs `SNS_TOPIC_ARN`, and `LabRole` must be allowed to publish,
 subscribe, unsubscribe and set subscription attributes. EC2 must also be able to reach SNS:
 from a private subnet, that needs a NAT gateway or a VPC endpoint. If it cannot, requests
-still work, but each new post waits about 7 seconds and sends no alert.
+still work, but each new post waits about 2 seconds and its alert is lost.
 
 ## `surplus`
 
@@ -202,3 +205,11 @@ The serverless stack should do the same so that both give the same results.
     if any of their tags match, or for every batch if they chose no tags. This matches the
     serverless stack.
 14. **Revoking approval.** The charity can make no new claims, but keeps those it already has.
+15. **Editing a listing.** Only staff of the school that posted it (403 for others), only
+    while it is `AVAILABLE` (409 `INVALID_STATE_TRANSITION`) and only before its deadline
+    (409 `SURPLUS_EXPIRED`), so an expired batch cannot be revived. An empty edit gets 400.
+16. **Slow SNS.** A post waits at most about 2 seconds for its alert. After that the post still
+    succeeds, and the alert may be lost. The serverless stack retries through SQS instead,
+    which is a real difference between the two architectures.
+17. **Lists.** `GET /surplus` is newest first, `GET /dispatches` is earliest deadline first,
+    and both return every match, because the contract has no paging.

@@ -10,8 +10,24 @@ namespace SafuEd.Api.Dispatch;
 /// Moves a claimed batch to the charity: CLAIMED -> ASSIGNED -> PICKED_UP -> DELIVERED.
 /// Each step is one UPDATE that only matches the status before it.
 /// </summary>
-public class DispatchService(Db db)
+public class DispatchService(Db db, IPhotoService photos)
 {
+    /// <summary>Claimed batches on their way to a charity, most urgent first.</summary>
+    public async Task<SurplusList> ListAsync(string? status, CurrentUser user)
+    {
+        await using var connection = await db.OpenAsync();
+        // Volunteers do not see batches that the charity collects itself.
+        var items = await connection.QueryAsync<SurplusItem>(
+            SurplusItem.SelectSql +
+            """
+            WHERE s.status IN ('CLAIMED', 'ASSIGNED', 'PICKED_UP', 'DELIVERED')
+              AND (@status IS NULL OR s.status = @status)
+              AND (s.request_delivery = TRUE OR NOT @isVolunteer)
+            ORDER BY s.pickup_deadline
+            """, new { status, isVolunteer = user.Role == "Volunteer" });
+        return SurplusList.From(items, user, photos);
+    }
+
     /// <summary>CLAIMED -> ASSIGNED. If several volunteers accept at once, only one wins.</summary>
     public async Task<SurplusItem> AcceptAsync(string surplusId, CurrentUser user)
     {
@@ -27,7 +43,7 @@ public class DispatchService(Db db)
             """, new { surplusId, user.UserId });
 
         var item = await SurplusItem.FindAsync(connection, surplusId);
-        return rowsChanged == 1 ? item.VisibleTo(user) : throw WhyAcceptFailed(item);
+        return rowsChanged == 1 ? item.VisibleTo(user, photos) : throw WhyAcceptFailed(item);
     }
 
     private static ApiException WhyAcceptFailed(SurplusItem item) => item switch
@@ -60,7 +76,7 @@ public class DispatchService(Db db)
             """, new { surplusId, qrToken });
 
         var item = await SurplusItem.FindAsync(connection, surplusId);
-        if (rowsChanged == 1) return item.VisibleTo(user);
+        if (rowsChanged == 1) return item.VisibleTo(user, photos);
 
         var readyForPickup = item is { Status: "ASSIGNED" } or { Status: "CLAIMED", RequestDelivery: false };
         throw readyForPickup
@@ -83,7 +99,7 @@ public class DispatchService(Db db)
 
         var item = await SurplusItem.FindAsync(connection, surplusId);
         return rowsChanged == 1
-            ? item.VisibleTo(user)
+            ? item.VisibleTo(user, photos)
             : throw ApiException.Conflict("INVALID_STATE_TRANSITION", "Only a PICKED_UP batch can be delivered", item);
     }
 

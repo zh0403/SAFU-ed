@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafuEd.Api.Common;
@@ -12,6 +13,12 @@ public record UpdateDeliveryStatusRequest(string? Status, string? QrToken);
 [Route("surplus/{surplusId}/dispatch")]
 public class DispatchController(DispatchService dispatch, CurrentUser user) : ControllerBase
 {
+    [HttpGet("/dispatches")] // The leading "/" ignores the route above.
+    [Authorize]
+    public Task<SurplusList> List(
+        [AllowedValues(null, "CLAIMED", "ASSIGNED", "PICKED_UP", "DELIVERED")] string? status) =>
+        dispatch.ListAsync(status, user);
+
     [HttpPost("accept")]
     [Authorize(Roles = "Volunteer")]
     public Task<SurplusItem> Accept(string surplusId) => dispatch.AcceptAsync(surplusId, user);

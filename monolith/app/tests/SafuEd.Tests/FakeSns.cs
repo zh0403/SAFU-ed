@@ -13,6 +13,8 @@ public class FakeSns() : AmazonSimpleNotificationServiceClient(new AnonymousAWSC
     public Dictionary<string, (string Email, string Filter)> Subscriptions { get; } = [];
 
     public Exception? PublishError { get; set; }
+    /// <summary>Makes publishing hang forever, like an SNS that never answers.</summary>
+    public bool NeverAnswers { get; set; }
     public Exception? SubscribeError { get; set; }
     public Exception? UnsubscribeError { get; set; }
 
@@ -20,12 +22,14 @@ public class FakeSns() : AmazonSimpleNotificationServiceClient(new AnonymousAWSC
     {
         Published.Clear();
         Subscriptions.Clear();
+        NeverAnswers = false;
         PublishError = SubscribeError = UnsubscribeError = null;
     }
 
     public override Task<PublishResponse> PublishAsync(PublishRequest request, CancellationToken cancel = default)
     {
         if (PublishError is not null) throw PublishError;
+        if (NeverAnswers) return new TaskCompletionSource<PublishResponse>().Task;
         Published.Add(request);
         return Task.FromResult(new PublishResponse());
     }

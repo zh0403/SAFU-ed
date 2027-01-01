@@ -16,6 +16,9 @@ namespace SafuEd.Api.Alerts;
 public class AlertService(
     Db db, IAmazonSimpleNotificationService sns, IConfiguration config, ILogger<AlertService> logger)
 {
+    /// <summary>The longest that a request waits for SNS to accept an alert.</summary>
+    private static readonly TimeSpan MaxWait = TimeSpan.FromSeconds(2);
+
     private string? TopicArn => config["SNS_TOPIC_ARN"];
 
     // ---------- Sending ----------
@@ -44,7 +47,7 @@ public class AlertService(
                     Collect before: {item.PickupDeadline:yyyy-MM-dd'T'HH:mm:ss'Z'} (UTC)
                     """,
                 MessageAttributes = TagsAttribute(item.Tags),
-            });
+            }).WaitAsync(MaxWait);
         }
         catch (Exception error)
         {

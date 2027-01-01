@@ -10,11 +10,11 @@ public record SchoolMeals
 {
     public string SchoolId { get; init; } = "";
     public string SchoolName { get; init; } = "";
-    public int MealsSaved { get; init; }
+    public long MealsSaved { get; init; }
 }
 
 public record AnalyticsSummary(
-    int MealsSaved, decimal EstimatedKgSaved, int ExpiredCount, int ForecastNextDayPortions,
+    long MealsSaved, decimal EstimatedKgSaved, int ExpiredCount, long ForecastNextDayPortions,
     List<SchoolMeals> BySchool);
 
 [ApiController]
@@ -56,7 +56,7 @@ public class AnalyticsController(Db db) : ControllerBase
 
         var mealsSaved = bySchool.Sum(school => school.MealsSaved);
         // A simple forecast: tomorrow will be like an average recent day.
-        var forecast = (int)Math.Round(portionsPosted / days, MidpointRounding.AwayFromZero);
+        var forecast = (long)Math.Round(portionsPosted / days, MidpointRounding.AwayFromZero);
         return new AnalyticsSummary(mealsSaved, mealsSaved * KgPerMeal, expiredCount, forecast, bySchool);
     }
 }

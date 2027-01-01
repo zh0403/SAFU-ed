@@ -8,7 +8,7 @@ using SafuEd.Api.Surplus;
 namespace SafuEd.Api.Claims;
 
 /// <summary>Lets a charity claim a batch. However many try at once, only one can win.</summary>
-public class ClaimService(Db db)
+public class ClaimService(Db db, IPhotoService photos)
 {
     public async Task<SurplusItem> ClaimAsync(string surplusId, bool requestDelivery, CurrentUser user)
     {
@@ -37,7 +37,7 @@ public class ClaimService(Db db)
             new { surplusId, user.OrgId, user.UserId, qrToken = NewQrToken(), requestDelivery });
 
         var item = await SurplusItem.FindAsync(connection, surplusId);
-        return rowsChanged == 1 ? item.VisibleTo(user) : throw WhyClaimFailed(item);
+        return rowsChanged == 1 ? item.VisibleTo(user, photos) : throw WhyClaimFailed(item);
     }
 
     /// <summary>Puts a claimed batch back to AVAILABLE, so that another charity can claim it.</summary>
@@ -61,7 +61,7 @@ public class ClaimService(Db db)
             """, new { surplusId, user.OrgId });
 
         var item = await SurplusItem.FindAsync(connection, surplusId);
-        return rowsChanged == 1 ? item.VisibleTo(user) : throw WhyCancelFailed(item, user);
+        return rowsChanged == 1 ? item.VisibleTo(user, photos) : throw WhyCancelFailed(item, user);
     }
 
     private static ApiException WhyCancelFailed(SurplusItem item, CurrentUser user)

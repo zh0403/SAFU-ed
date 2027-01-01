@@ -24,18 +24,19 @@ public static class SafuEdSetup
         services.AddSingleton<Db>();
         services.AddSingleton<Migrator>();
         services.AddSingleton<DemoSeeder>();
+        services.AddSingleton<SurplusService>();
         services.AddSingleton<ClaimService>();
         services.AddSingleton<DispatchService>();
         services.AddHostedService<ExpiryService>();
         services.AddSingleton<AlertService>();
         // AWS finds the credentials itself: on EC2 they come from the LabRole instance profile.
-        // The short limits stop a slow SNS from holding up a request.
+        // A slow SNS gets two tries of 1 second each. AlertService also stops waiting after 2 seconds.
         services.AddSingleton<IAmazonSimpleNotificationService>(provider =>
             new AmazonSimpleNotificationServiceClient(new AmazonSimpleNotificationServiceConfig
             {
                 RegionEndpoint = RegionEndpoint.GetBySystemName(
                     provider.GetRequiredService<IConfiguration>()["AWS_REGION"] ?? "us-east-1"),
-                Timeout = TimeSpan.FromSeconds(3),
+                Timeout = TimeSpan.FromSeconds(1),
                 MaxErrorRetry = 1,
             }));
 

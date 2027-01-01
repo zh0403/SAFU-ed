@@ -58,13 +58,27 @@ public class SurplusItem
     public static List<string> CleanTags(IEnumerable<string> tags) =>
         [.. tags.Select(tag => tag.Trim().ToLowerInvariant()).Where(tag => tag != "").Distinct()];
 
-    /// <summary>Hides the QR token from everyone except the claiming charity and the assigned volunteer.</summary>
-    public SurplusItem VisibleTo(CurrentUser user)
+    /// <summary>
+    /// Prepares the batch for the response. Adds the photo link, and hides the QR token from
+    /// everyone except the claiming charity and the assigned volunteer.
+    /// </summary>
+    public SurplusItem VisibleTo(CurrentUser user, IPhotoService photos)
     {
+        PhotoUrl = PhotoKey is null ? null : photos.GetPhotoUrl(PhotoKey);
         var isClaimingCharity = user.Role == "CharityNGO" && ClaimedByOrgId == user.OrgId;
         var isAssignedVolunteer = user.Role == "Volunteer" && VolunteerId == user.UserId;
         if (!isClaimingCharity && !isAssignedVolunteer) PickupQrToken = null;
         return this;
+    }
+}
+
+/// <summary>The contract's SurplusListResponse.</summary>
+public record SurplusList(List<SurplusItem> Items, int Count)
+{
+    public static SurplusList From(IEnumerable<SurplusItem> found, CurrentUser user, IPhotoService photos)
+    {
+        var items = found.Select(item => item.VisibleTo(user, photos)).ToList();
+        return new SurplusList(items, items.Count);
     }
 }
 

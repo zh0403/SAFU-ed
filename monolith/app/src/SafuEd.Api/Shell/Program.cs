@@ -5,6 +5,7 @@ using SafuEd.Api.Shell;
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSafuEd();
 builder.AddJwtAuth();
+builder.Services.AddSingleton<IPhotoService, PhotoService>();
 
 var app = builder.Build();
 await app.MigrateDatabaseAsync();
