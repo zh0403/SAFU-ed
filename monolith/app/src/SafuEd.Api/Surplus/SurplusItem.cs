@@ -54,6 +54,10 @@ public class SurplusItem
             SelectSql + "WHERE s.surplus_id = @surplusId", new { surplusId })
         ?? throw ApiException.NotFound("Surplus batch not found");
 
+    /// <summary>Trims and lowercases tags, and drops blanks and repeats, so alert filters always match.</summary>
+    public static List<string> CleanTags(IEnumerable<string> tags) =>
+        [.. tags.Select(tag => tag.Trim().ToLowerInvariant()).Where(tag => tag != "").Distinct()];
+
     /// <summary>Hides the QR token from everyone except the claiming charity and the assigned volunteer.</summary>
     public SurplusItem VisibleTo(CurrentUser user)
     {

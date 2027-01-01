@@ -1,5 +1,8 @@
+using Amazon;
+using Amazon.SimpleNotificationService;
 using Dapper;
 using Microsoft.AspNetCore.Mvc;
+using SafuEd.Api.Alerts;
 using SafuEd.Api.Claims;
 using SafuEd.Api.Common;
 using SafuEd.Api.Data;
@@ -24,6 +27,17 @@ public static class SafuEdSetup
         services.AddSingleton<ClaimService>();
         services.AddSingleton<DispatchService>();
         services.AddHostedService<ExpiryService>();
+        services.AddSingleton<AlertService>();
+        // AWS finds the credentials itself: on EC2 they come from the LabRole instance profile.
+        // The short limits stop a slow SNS from holding up a request.
+        services.AddSingleton<IAmazonSimpleNotificationService>(provider =>
+            new AmazonSimpleNotificationServiceClient(new AmazonSimpleNotificationServiceConfig
+            {
+                RegionEndpoint = RegionEndpoint.GetBySystemName(
+                    provider.GetRequiredService<IConfiguration>()["AWS_REGION"] ?? "us-east-1"),
+                Timeout = TimeSpan.FromSeconds(3),
+                MaxErrorRetry = 1,
+            }));
 
         services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>())
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UtcJson()))

@@ -86,6 +86,23 @@ Schools, charities and volunteer groups.
 - **`Program.cs`** must call `builder.Services.AddSafuEd()`, then
   `await app.MigrateDatabaseAsync()` before `app.Run()`.
 
+### Email alerts: confirm before recording the video
+
+- **Every subscriber must click the link in AWS's confirmation email.** Until then, SNS
+  sends them no alerts. The email comes from AWS, so check the spam folder too.
+- **Use real inboxes.** The demo logins end in `@example.com`, which cannot receive email.
+  Sign in as the demo charity or admin and save a real address in the alert preferences
+  (`PUT /users/me/alert-preferences`). It does not have to match the login email. Then
+  open that inbox and confirm.
+- Changing only the tags keeps the confirmation. Changing the address needs a new one.
+- If the SNS topic is deleted and created again, save the preferences and confirm again.
+- The serverless stack has its own topic, so its subscribers must confirm separately.
+
+For the deployment, EC2 needs `SNS_TOPIC_ARN`, and `LabRole` must be allowed to publish,
+subscribe, unsubscribe and set subscription attributes. EC2 must also be able to reach SNS:
+from a private subnet, that needs a NAT gateway or a VPC endpoint. If it cannot, requests
+still work, but each new post waits about 7 seconds and sends no alert.
+
 ## `surplus`
 
 One row per food batch, from posting to delivery.
@@ -163,9 +180,12 @@ The serverless stack should do the same so that both give the same results.
    volunteers submit the token themselves, so it is not strong proof of handover.
 5. **Unapproved charities.** They get 403 `FORBIDDEN` when they try to claim.
 6. **Weight saved.** `estimatedKgSaved` = `mealsSaved` x 0.4 kg, where `mealsSaved` is the
-   portions in `DELIVERED` batches. The 0.4 kg figure is our assumption, not a sourced one.
+   portions in batches `DELIVERED` in the last `days` days. The 0.4 kg figure is our
+   assumption, not a sourced one. `expiredCount` covers `EXPIRED` batches whose deadline was
+   in the same period. Every school is included, whoever asks.
 7. **Forecast.** `forecastNextDayPortions` = portions posted in the last `days` days,
-   divided by `days` and rounded to a whole number.
+   divided by `days` and rounded to a whole number. Every posted batch counts, whatever
+   happened to it later.
 8. **Cancelling a claim.** Only the claiming charity can do it (403 for others), only while
    the batch is `CLAIMED` and only before the pickup deadline (409 `SURPLUS_EXPIRED` after
    it). All claim details are cleared, and the next claim gets a new QR token.
@@ -177,3 +197,8 @@ The serverless stack should do the same so that both give the same results.
     deadline. Otherwise the batch would be stuck, because it never expires automatically.
 12. **Cancelled batches.** Claiming or accepting one returns 409 `INVALID_STATE_TRANSITION`.
     Accepting an `EXPIRED` batch returns 409 `SURPLUS_EXPIRED`.
+13. **Alerts.** An email goes out whenever a batch becomes `AVAILABLE`: when it is posted, and
+    again if a claim is cancelled. Tags are trimmed and lowercased. A subscriber gets an alert
+    if any of their tags match, or for every batch if they chose no tags. This matches the
+    serverless stack.
+14. **Revoking approval.** The charity can make no new claims, but keeps those it already has.
