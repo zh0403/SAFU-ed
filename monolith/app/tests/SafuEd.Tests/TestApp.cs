@@ -1,8 +1,10 @@
+using System.Net.Http.Headers;
 using Dapper;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
 using SafuEd.Api.Data;
+using SafuEd.Api.Shell;
 
 namespace SafuEd.Tests;
 
@@ -13,6 +15,10 @@ namespace SafuEd.Tests;
 public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string DemoPassword = "local-test-password";
+    private const string JwtSecret = "test-only-secret-of-at-least-32-characters";
+
+    /// <summary>Use a real web server on a free port, so tests send real HTTP requests.</summary>
+    public TestApp() => UseKestrel(0);
 
     public Db Db => Services.GetRequiredService<Db>();
 
@@ -21,6 +27,7 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         Environment.SetEnvironmentVariable("DB_NAME", "safued_test");
         Environment.SetEnvironmentVariable("DEMO_PASSWORD", DemoPassword);
+        Environment.SetEnvironmentVariable("JWT_SECRET", JwtSecret);
 
         var server = new MySqlConnectionStringBuilder
         {
@@ -46,8 +53,53 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         await Services.GetRequiredService<DemoSeeder>().RunAsync();
     }
 
+    /// <summary>Adds a user in their own new organisation.</summary>
+    public async Task<TestUser> AddUserAsync(string role, bool approved = true)
+    {
+        var id = Guid.NewGuid().ToString();
+        var user = new TestUser(id, $"{id}@example.com", "Test User", role, Guid.NewGuid().ToString(), $"Org {id}");
+        await using var connection = await Db.OpenAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO organisations (org_id, org_name, approved) VALUES (@OrgId, @OrgName, @approved);
+            INSERT INTO users (user_id, email, password_hash, name, role, org_id)
+            VALUES (@UserId, @Email, 'unused', @Name, @Role, @OrgId);
+            """, new { user.UserId, user.Email, user.Name, user.Role, user.OrgId, user.OrgName, approved });
+        return user;
+    }
+
+    /// <summary>Adds a batch posted by the demo school and returns its ID.</summary>
+    public async Task<string> AddSurplusAsync(
+        string status = "AVAILABLE", int minutesToDeadline = 60, int portions = 10)
+    {
+        var id = Guid.NewGuid().ToString();
+        await using var connection = await Db.OpenAsync();
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO surplus (surplus_id, school_id, created_by, title, food_type, portions,
+                                 tags, ai_labels, pickup_point, status, pickup_deadline)
+            SELECT @id, org_id, user_id, 'Rice', 'Cooked', @portions,
+                   '["halal"]', '[]', 'Gate A', @status, NOW(6) + INTERVAL @minutesToDeadline MINUTE
+            FROM users WHERE email = 'canteen@example.com'
+            """, new { id, portions, status, minutesToDeadline });
+        return id;
+    }
+
+    /// <summary>An HTTP client signed in as this user.</summary>
+    public HttpClient ClientFor(TestUser user)
+    {
+        var client = CreateClient();
+        var token = DevToken.Create(
+            JwtSecret, user.UserId, user.Email, user.Name, user.Role, user.OrgId, user.OrgName);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
     async Task IAsyncLifetime.DisposeAsync() => await DisposeAsync();
 }
+
+public record TestUser(
+    string UserId, string Email, string Name, string Role, string OrgId, string OrgName);
 
 /// <summary>Test classes in this collection share one TestApp and run one at a time.</summary>
 [CollectionDefinition("api")]

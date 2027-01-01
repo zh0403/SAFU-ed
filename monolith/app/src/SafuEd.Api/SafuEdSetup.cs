@@ -1,4 +1,9 @@
+using Dapper;
+using Microsoft.AspNetCore.Mvc;
+using SafuEd.Api.Claims;
+using SafuEd.Api.Common;
 using SafuEd.Api.Data;
+using SafuEd.Api.Surplus;
 
 namespace SafuEd.Api;
 
@@ -7,9 +12,22 @@ public static class SafuEdSetup
 {
     public static void AddSafuEd(this IServiceCollection services)
     {
+        // Lets Dapper match columns like pickup_point to properties like PickupPoint.
+        DefaultTypeMap.MatchNamesWithUnderscores = true;
+        SqlMapper.AddTypeHandler(new JsonListHandler());
+
         services.AddSingleton<Db>();
         services.AddSingleton<Migrator>();
         services.AddSingleton<DemoSeeder>();
+        services.AddSingleton<ClaimService>();
+
+        services.AddControllers(options => options.Filters.Add<ApiExceptionFilter>())
+            .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new UtcJson()))
+            // A body that is not valid JSON, or has a wrong type, gets the contract's 400.
+            .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = _ =>
+                new BadRequestObjectResult(ApiException.Validation("The request is not valid").ToResponse()));
+        // The same time format for responses written outside controllers, such as 401.
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new UtcJson()));
     }
 
     /// <summary>Call before app.Run(), so the tables exist before the first request.</summary>

@@ -20,6 +20,14 @@ The app runs any new migration each time it starts. To change the schema, add a 
 such as `002_add_something.sql`. Never edit a migration that has already run. The `DB_NAME`
 database must exist before the app starts.
 
+To try the API before `/auth/login` exists, make a test token for a demo account. It lasts
+8 hours and works only in Development:
+
+```bash
+export JWT_SECRET=...       # any text of at least 32 characters
+ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/SafuEd.Api -- dev-token CharityNGO
+```
+
 Demo accounts: `canteen@example.com`, `charity@example.com`,
 `volunteer@example.com` and `admin@example.com`.
 
@@ -71,6 +79,10 @@ Schools, charities and volunteer groups.
 - **.NET 10 on EC2:** publish self-contained, so EC2 does not need .NET installed:
   `dotnet publish src/SafuEd.Api -c Release -r linux-x64 --self-contained`.
 - **`JWT_SECRET`** must be at least 32 characters, because HS256 needs a 256-bit key.
+- **CORS:** the SPA is served from S3, a different address from the API, so `Program.cs`
+  must allow it. The temporary version does not.
+- **401 and 403 responses** must use the contract's `ErrorResponse`. `Shell/AuthSetup.cs`
+  shows how with `ApiException`.
 - **`Program.cs`** must call `builder.Services.AddSafuEd()`, then
   `await app.MigrateDatabaseAsync()` before `app.Run()`.
 

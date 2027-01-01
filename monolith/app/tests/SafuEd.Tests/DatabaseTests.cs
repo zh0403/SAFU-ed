@@ -70,7 +70,7 @@ public class DatabaseTests(TestApp app) : IAsyncLifetime
     [Fact]
     public async Task New_surplus_is_available_and_updated_at_changes()
     {
-        await AddSurplusAsync(portions: 10);
+        await app.AddSurplusAsync(portions: 10);
         Assert.Equal("AVAILABLE", await _connection.ExecuteScalarAsync<string>("SELECT status FROM surplus"));
         var before = await _connection.ExecuteScalarAsync<DateTime>("SELECT updated_at FROM surplus");
 
@@ -83,16 +83,7 @@ public class DatabaseTests(TestApp app) : IAsyncLifetime
     [Fact]
     public async Task Zero_portions_is_rejected()
     {
-        var error = await Assert.ThrowsAsync<MySqlException>(() => AddSurplusAsync(portions: 0));
+        var error = await Assert.ThrowsAsync<MySqlException>(() => app.AddSurplusAsync(portions: 0));
         Assert.Contains("chk_portions", error.Message);
     }
-
-    private Task AddSurplusAsync(int portions) => _connection.ExecuteAsync(
-        """
-        INSERT INTO surplus (surplus_id, school_id, created_by, title, food_type, portions,
-                             tags, ai_labels, pickup_point, pickup_deadline)
-        SELECT 's1', org_id, user_id, 'Rice', 'Cooked', @portions,
-               '["halal"]', '[]', 'Gate A', NOW(6) + INTERVAL 1 HOUR
-        FROM users WHERE role = 'CanteenStaff'
-        """, new { portions });
 }
