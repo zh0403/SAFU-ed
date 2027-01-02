@@ -18,6 +18,7 @@ public class AlertPreferencesTests : DatabaseTest
     private readonly List<SubscribeRequest> subscribed = [];
     private readonly List<SetSubscriptionAttributesRequest> filters = [];
     private readonly List<string> unsubscribed = [];
+    private string subscribeArn = NewArn;
     private Exception? subscribeError, filterError, unsubscribeError;
 
     public AlertPreferencesTests()
@@ -25,7 +26,7 @@ public class AlertPreferencesTests : DatabaseTest
         sns.SubscribeAsync(Arg.Any<SubscribeRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             subscribed.Add(call.Arg<SubscribeRequest>());
-            return subscribeError is null ? new SubscribeResponse { SubscriptionArn = NewArn } : throw subscribeError;
+            return subscribeError is null ? new SubscribeResponse { SubscriptionArn = subscribeArn } : throw subscribeError;
         });
         sns.SetSubscriptionAttributesAsync(Arg.Any<SetSubscriptionAttributesRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
@@ -85,11 +86,28 @@ public class AlertPreferencesTests : DatabaseTest
     public async Task ChangingTagsUpdatesTheFilter(string tags, string filter)
     {
         await AddExisting();
+        subscribeArn = OldArn;
         Assert.Equal(200, (await Put(tags: tags)).StatusCode);
         var request = Assert.Single(filters);
         Assert.Equal((OldArn, "FilterPolicy", filter), (request.SubscriptionArn, request.AttributeName, request.AttributeValue));
-        Assert.Empty(subscribed);
         Assert.Equal(OldArn, (await Saved())!.Value.Arn);
+    }
+
+    /// <summary>
+    /// After someone uses the unsubscribe link, SNS still accepts filter changes for
+    /// up to 48 hours but sends nothing. Only subscribing again brings the emails back.
+    /// SNS rejects that call unless the filter matches the one just set, and for
+    /// "all alerts" the filter must be left out.
+    /// </summary>
+    [Theory]
+    [InlineData("""["vegan"]""", """{"tags":["vegan"]}""")]
+    [InlineData("[]", null)]
+    public async Task ChangingSettingsAlwaysSubscribesAgain(string tags, string? filter)
+    {
+        await AddExisting();
+        await Put(tags: tags);
+        var attributes = Assert.Single(subscribed).Attributes ?? [];
+        Assert.Equal(filter, attributes.GetValueOrDefault("FilterPolicy"));
     }
 
     [Fact]
@@ -103,7 +121,7 @@ public class AlertPreferencesTests : DatabaseTest
     }
 
     [Fact]
-    public async Task SubscribesAgainAfterAnEmailUnsubscribe()
+    public async Task SubscribesAgainWhenSnsHasForgottenTheSubscription()
     {
         await AddExisting();
         filterError = new SnsNotFound("gone");
@@ -134,8 +152,8 @@ public class AlertPreferencesTests : DatabaseTest
         Assert.Equal(200, (await Put(enabled: "false")).StatusCode);
         Assert.Equal(OldArn, (await Saved())!.Value.Arn);
 
+        subscribeArn = OldArn;
         await Put(tags: """["vegan"]""");
-        Assert.Empty(subscribed);
         Assert.Equal(("ngo@example.com", "vegan", OldArn), await Saved());
     }
 

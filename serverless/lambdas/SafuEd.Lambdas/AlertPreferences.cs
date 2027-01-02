@@ -44,7 +44,11 @@ public class AlertPreferences(IAmazonDynamoDB database, IAmazonSimpleNotificatio
     {
         var saved = await FindSaved(userId);
         var sameEmail = saved?.Email == email;
-        var arn = sameEmail && await UpdateFilter(saved!.Arn, tags) ? saved.Arn : await Subscribe(email, tags);
+        // Subscribing again changes nothing for an active subscription, but it revives
+        // one that the user ended with an email's unsubscribe link. SNS rejects it if
+        // the filter differs from the saved one, so the filter is updated first.
+        if (sameEmail) await UpdateFilter(saved!.Arn, tags);
+        var arn = await Subscribe(email, tags);
 
         await database.PutItemAsync(Settings.Get("ALERT_PREFERENCES_TABLE"), new()
         {
@@ -79,7 +83,7 @@ public class AlertPreferences(IAmazonDynamoDB database, IAmazonSimpleNotificatio
     private static string FilterPolicy(List<string> tags) =>
         tags.Count > 0 ? JsonSerializer.Serialize(new { tags }) : "{}";
 
-    /// <summary>Subscribes the address. SNS then emails it a confirmation link.</summary>
+    /// <summary>Subscribes the address. SNS emails a new subscriber a confirmation link.</summary>
     private async Task<string> Subscribe(string email, List<string> tags)
     {
         try
@@ -100,8 +104,8 @@ public class AlertPreferences(IAmazonDynamoDB database, IAmazonSimpleNotificatio
         }
     }
 
-    /// <summary>Changes the tag filter. Returns false if the subscription no longer exists.</summary>
-    private async Task<bool> UpdateFilter(string arn, List<string> tags)
+    /// <summary>Changes the tag filter of an existing subscription.</summary>
+    private async Task UpdateFilter(string arn, List<string> tags)
     {
         try
         {
@@ -111,12 +115,10 @@ public class AlertPreferences(IAmazonDynamoDB database, IAmazonSimpleNotificatio
                 AttributeName = "FilterPolicy",
                 AttributeValue = FilterPolicy(tags),
             });
-            return true;
         }
         catch (SubscriptionNotFound)
         {
-            // The user may have used the unsubscribe link in an email.
-            return false;
+            // SNS has removed it completely, so there is no filter to change.
         }
     }
 
