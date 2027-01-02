@@ -225,6 +225,102 @@ Resources:
           Properties:
             Schedule: rate(1 minute)
 
+  # --- Monitoring ---
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: safu-serverless
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Function requests", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/Lambda", "Invocations", "FunctionName", "${PostSurplusFunction}", {"label": "PostSurplus", "stat": "Sum"}],
+                ["AWS/Lambda", "Invocations", "FunctionName", "${StreamRouterFunction}", {"label": "StreamRouter", "stat": "Sum"}],
+                ["AWS/Lambda", "Invocations", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "NotifyOrganisations", "stat": "Sum"}],
+                ["AWS/Lambda", "Invocations", "FunctionName", "${ExpireSurplusFunction}", {"label": "ExpireSurplus", "stat": "Sum"}],
+                ["AWS/Lambda", "Invocations", "FunctionName", "${AlertPreferencesFunction}", {"label": "AlertPreferences", "stat": "Sum"}]
+              ]}},
+            {"type": "metric", "x": 8, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Function errors", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/Lambda", "Errors", "FunctionName", "${PostSurplusFunction}", {"label": "PostSurplus", "stat": "Sum"}],
+                ["AWS/Lambda", "Errors", "FunctionName", "${StreamRouterFunction}", {"label": "StreamRouter", "stat": "Sum"}],
+                ["AWS/Lambda", "Errors", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "NotifyOrganisations", "stat": "Sum"}],
+                ["AWS/Lambda", "Errors", "FunctionName", "${ExpireSurplusFunction}", {"label": "ExpireSurplus", "stat": "Sum"}],
+                ["AWS/Lambda", "Errors", "FunctionName", "${AlertPreferencesFunction}", {"label": "AlertPreferences", "stat": "Sum"}]
+              ]}},
+            {"type": "metric", "x": 16, "y": 0, "width": 8, "height": 6, "properties": {
+              "title": "Function throttles", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/Lambda", "Throttles", "FunctionName", "${PostSurplusFunction}", {"label": "PostSurplus", "stat": "Sum"}],
+                ["AWS/Lambda", "Throttles", "FunctionName", "${StreamRouterFunction}", {"label": "StreamRouter", "stat": "Sum"}],
+                ["AWS/Lambda", "Throttles", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "NotifyOrganisations", "stat": "Sum"}],
+                ["AWS/Lambda", "Throttles", "FunctionName", "${ExpireSurplusFunction}", {"label": "ExpireSurplus", "stat": "Sum"}],
+                ["AWS/Lambda", "Throttles", "FunctionName", "${AlertPreferencesFunction}", {"label": "AlertPreferences", "stat": "Sum"}]
+              ]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "PostSurplus response time (ms)", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/Lambda", "Duration", "FunctionName", "${PostSurplusFunction}", {"label": "p50", "stat": "p50"}],
+                ["AWS/Lambda", "Duration", "FunctionName", "${PostSurplusFunction}", {"label": "p95", "stat": "p95"}],
+                ["AWS/Lambda", "Duration", "FunctionName", "${PostSurplusFunction}", {"label": "p99", "stat": "p99"}]
+              ]}},
+            {"type": "metric", "x": 8, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "NotifyOrganisations run time (ms)", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/Lambda", "Duration", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "p50", "stat": "p50"}],
+                ["AWS/Lambda", "Duration", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "p95", "stat": "p95"}],
+                ["AWS/Lambda", "Duration", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "p99", "stat": "p99"}]
+              ]}},
+            {"type": "metric", "x": 16, "y": 6, "width": 8, "height": 6, "properties": {
+              "title": "Functions running at once", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${PostSurplusFunction}", {"label": "PostSurplus", "stat": "Maximum"}],
+                ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${StreamRouterFunction}", {"label": "StreamRouter", "stat": "Maximum"}],
+                ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${NotifyOrganisationsFunction}", {"label": "NotifyOrganisations", "stat": "Maximum"}],
+                ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${ExpireSurplusFunction}", {"label": "ExpireSurplus", "stat": "Maximum"}],
+                ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${AlertPreferencesFunction}", {"label": "AlertPreferences", "stat": "Maximum"}]
+              ]}},
+            {"type": "metric", "x": 0, "y": 12, "width": 8, "height": 6, "properties": {
+              "title": "Messages waiting", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${NotifyQueue.QueueName}", {"label": "notify-queue", "stat": "Maximum"}],
+                ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", "${NotifyDlq.QueueName}", {"label": "notify-dlq (failed)", "stat": "Maximum"}]
+              ]}},
+            {"type": "metric", "x": 8, "y": 12, "width": 8, "height": 6, "properties": {
+              "title": "Delays before processing", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/SQS", "ApproximateAgeOfOldestMessage", "QueueName", "${NotifyQueue.QueueName}", {"label": "Oldest queued message (s)", "stat": "Maximum"}],
+                ["AWS/Lambda", "IteratorAge", "FunctionName", "${StreamRouterFunction}", {"label": "Table stream delay (ms)", "stat": "Maximum", "yAxis": "right"}]
+              ]}},
+            {"type": "metric", "x": 16, "y": 12, "width": 8, "height": 6, "properties": {
+              "title": "Alert emails", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/SNS", "NumberOfNotificationsDelivered", "TopicName", "${SurplusAlertsTopic.TopicName}", {"label": "Sent", "stat": "Sum"}],
+                ["AWS/SNS", "NumberOfNotificationsFailed", "TopicName", "${SurplusAlertsTopic.TopicName}", {"label": "Failed", "stat": "Sum"}]
+              ]}},
+            {"type": "metric", "x": 0, "y": 18, "width": 8, "height": 6, "properties": {
+              "title": "Surplus table usage (capacity units)", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/DynamoDB", "ConsumedReadCapacityUnits", "TableName", "${SurplusTable}", {"label": "Reads", "stat": "Sum"}],
+                ["AWS/DynamoDB", "ConsumedWriteCapacityUnits", "TableName", "${SurplusTable}", {"label": "Writes", "stat": "Sum"}]
+              ]}},
+            {"type": "metric", "x": 8, "y": 18, "width": 8, "height": 6, "properties": {
+              "title": "Surplus table throttled requests", "region": "${AWS::Region}", "view": "timeSeries", "period": 60,
+              "metrics": [
+                ["AWS/DynamoDB", "ReadThrottleEvents", "TableName", "${SurplusTable}", {"label": "Reads", "stat": "Sum"}],
+                ["AWS/DynamoDB", "WriteThrottleEvents", "TableName", "${SurplusTable}", {"label": "Writes", "stat": "Sum"}]
+              ]}},
+            {"type": "alarm", "x": 16, "y": 18, "width": 8, "height": 6, "properties": {
+              "title": "Alarms", "alarms": ["${NotifyDlqAlarm.Arn}"]}},
+            {"type": "log", "x": 0, "y": 24, "width": 24, "height": 6, "properties": {
+              "title": "Cold starts by function", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '/aws/lambda/${PostSurplusFunction}' | SOURCE '/aws/lambda/${StreamRouterFunction}' | SOURCE '/aws/lambda/${NotifyOrganisationsFunction}' | filter @type = 'REPORT' | stats count(*) as runs, count(@initDuration) as coldStarts, avg(@initDuration) as avgStartMs, max(@initDuration) as maxStartMs, avg(@duration) as avgRunMs by @log"}}
+          ]
+        }
+
 Outputs:
   PostSurplusFunctionArn:
     Value: !GetAtt PostSurplusFunction.Arn
